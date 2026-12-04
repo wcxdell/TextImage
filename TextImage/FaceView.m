@@ -195,15 +195,18 @@ static const NSInteger kMaxPerLine = 6;
     }else if (longPress.state == UIGestureRecognizerStateChanged){
         [self.facePreviewView setCenter:CGPointMake(touchPoint.x, touchPoint.y - 70)];
         [self.facePreviewView setFaceImage:touchFaceView.image];
-    }else if (longPress.state == UIGestureRecognizerStateEnded) {
+    }else if (longPress.state == UIGestureRecognizerStateEnded || longPress.state == UIGestureRecognizerStateCancelled || longPress.state == UIGestureRecognizerStateFailed) {
         [self.facePreviewView removeFromSuperview];
     }
 }
 
 - (UIImageView *)faceViewWithinInPoint:(CGPoint)point{
     
-    for (UIImageView *imageView in self.scrollView.subviews) {
-        if (CGRectContainsPoint(imageView.frame, CGPointMake(self.pageControl.currentPage * self.frame.size.width + point.x, point.y))) {
+    CGPoint local = [self.scrollView convertPoint:point fromView:self];
+    for (UIView *candidate in self.scrollView.subviews) {
+        if (![candidate isKindOfClass:[UIImageView class]]) continue;
+        UIImageView *imageView = (UIImageView *)candidate;
+        if (CGRectContainsPoint(imageView.frame, local)) {
             return imageView;
         }
     }

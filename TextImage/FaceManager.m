@@ -9,6 +9,8 @@
 #import "FaceManager.h"
 
 @interface FaceManager ()
+@property (nonatomic, copy) NSDictionary *facesByName;
+@property (nonatomic, copy) NSDictionary *namesByID;
 
 
 @end
@@ -20,7 +22,14 @@
         _emojiFaceArrays = [NSMutableArray array];
         
         NSArray *faceArray = [NSArray arrayWithContentsOfFile:[FaceManager defaultEmojiFacePath]];
-        [_emojiFaceArrays addObjectsFromArray:faceArray];
+        [_emojiFaceArrays addObjectsFromArray:faceArray ?: @[]];
+        NSMutableDictionary *names = [NSMutableDictionary dictionary], *ids = [NSMutableDictionary dictionary];
+        for (NSDictionary *face in _emojiFaceArrays) {
+            NSString *name = face[faceName], *identifier = face[@"face_id"];
+            if (![name isKindOfClass:[NSString class]] || ![identifier isKindOfClass:[NSString class]]) continue;
+            names[name] = face; ids[identifier] = name;
+        }
+        self.facesByName = names; self.namesByID = ids;
     }
     return self;
 }
@@ -40,57 +49,25 @@
     return shareInstance;
 }
 
-+ (NSMutableAttributedString*) replaceStrWithEmotion:(NSString*) message{
-
-    NSMutableAttributedString *attributeString = [[NSMutableAttributedString alloc] initWithString:message];
-    NSString *regex_emoji = @"\\[--[0-9]+\\]";
-    
-    NSError *error = nil;
-    NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:regex_emoji options:NSRegularExpressionCaseInsensitive error:&error];
-    if (!re) {
-        NSLog(@"%@", [error localizedDescription]);
-        return attributeString;
++ (NSMutableAttributedString *)replaceStrWithEmotion:(NSString *)message {
+    message = message ?: @"";
+    NSMutableAttributedString *result = [[NSMutableAttributedString alloc] initWithString:message];
+    static NSRegularExpression *regex; static dispatch_once_t once;
+    dispatch_once(&once, ^{ regex = [NSRegularExpression regularExpressionWithPattern:@"\\[--[0-9]+\\]" options:0 error:nil]; });
+    NSArray *matches = [regex matchesInString:message options:0 range:NSMakeRange(0,message.length)];
+    for (NSTextCheckingResult *match in [matches reverseObjectEnumerator]) {
+        NSString *name = [message substringWithRange:match.range];
+        if (![FaceManager shareInstance].facesByName[name]) continue;
+        UIImage *image = [UIImage imageNamed:name]; if (!image) continue;
+        NSTextAttachment *attachment = [[NSTextAttachment alloc] init]; attachment.image = image;
+        attachment.bounds = CGRectMake(0,-8,image.size.width,image.size.height);
+        [result replaceCharactersInRange:match.range withAttributedString:[NSAttributedString attributedStringWithAttachment:attachment]];
     }
-
-    NSArray *resultArray = [re matchesInString:message options:0 range:NSMakeRange(0, message.length)];
-    NSMutableArray *imageArray = [NSMutableArray arrayWithCapacity:resultArray.count];
-    for(NSTextCheckingResult *match in resultArray) {
-        NSRange range = [match range];
-        NSString *subStr = [message substringWithRange:range];
-        
-        for (NSDictionary *dict in [[FaceManager shareInstance] emojiFaceArrays]) {
-            if ([dict[faceName]  isEqualToString:subStr]) {
-                NSTextAttachment *textAttachment = [[NSTextAttachment alloc] init];
-                textAttachment.image = [UIImage imageNamed:dict[faceName]];
-                textAttachment.bounds = CGRectMake(0, -8, textAttachment.image.size.width, textAttachment.image.size.height);
-                NSAttributedString *imageStr = [NSAttributedString attributedStringWithAttachment:textAttachment];
-                NSMutableDictionary *imageDic = [NSMutableDictionary dictionaryWithCapacity:2];
-                [imageDic setObject:imageStr forKey:@"image"];
-                [imageDic setObject:[NSValue valueWithRange:range] forKey:@"range"];
-                [imageArray addObject:imageDic];
-                break;
-            }
-        }
-    }
-    
-    for (int i = (int)imageArray.count -1; i >= 0; i--) {
-        NSRange range;
-        [imageArray[i][@"range"] getValue:&range];
-        [attributeString replaceCharactersInRange:range withAttributedString:imageArray[i][@"image"]];
-    }
-    return attributeString;
+    return result;
 }
-
-+ (NSString*)faceImageNameWithFaceID:(NSString *) faceId{
-    if ([faceId isEqualToString:@"100"]) {
-        return @"[--100]";
-    }
-    for (NSDictionary *faceDict in [[FaceManager shareInstance] emojiFaceArrays]) {
-        if ([faceDict[@"face_id"] isEqualToString:faceId]) {
-            return faceDict[@"face_name"];
-        }
-    }
-    return @"";
++ (NSString *)faceImageNameWithFaceID:(NSString *)faceId {
+    if ([faceId isEqualToString:@"100"]) return @"[--100]";
+    return [FaceManager shareInstance].namesByID[faceId] ?: @"";
 }
 
 @end
